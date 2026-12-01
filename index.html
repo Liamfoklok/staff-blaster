@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Staff Blaster">
+<meta name="theme-color" content="#070b16">
+<link rel="icon" href="data:,">
+<title>Staff Blaster</title>
+<style>
+  :root {
+    --bg: #070b16; --panel: #0f172a; --panel2: #1e293b; --line: #334155;
+    --text: #f1f5f9; --dim: #94a3b8; --cyan: #22d3ee; --amber: #fbbf24;
+    --red: #fb7185; --green: #4ade80;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); overscroll-behavior: none; }
+  body {
+    position: fixed; inset: 0; color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  button, input, label { touch-action: manipulation; font-family: inherit; }
+  button {
+    cursor: pointer; color: var(--text); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 10px; font-weight: 700;
+    min-height: 44px; padding: 0 14px; font-size: 15px; white-space: nowrap;
+  }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: var(--cyan); border-color: var(--cyan); color: #04121a; }
+  button.on { background: #451a03; border-color: var(--amber); color: var(--amber); box-shadow: 0 0 14px #fbbf2466; }
+
+  #app {
+    height: 100vh; height: 100dvh; display: grid; grid-template-rows: 55% 45%;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  #top { display: flex; flex-direction: column; min-height: 0; }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .group { display: flex; align-items: center; gap: 8px; }
+  #stats { gap: 18px; }
+  .stat small { display: block; font-size: 10px; letter-spacing: .14em; color: var(--dim); text-transform: uppercase; }
+  .stat b { display: block; font-size: 20px; line-height: 1.15; font-variant-numeric: tabular-nums; min-width: 2.2ch; }
+  #combo { color: var(--amber); }
+  #lives { color: var(--red); letter-spacing: 2px; }
+
+  #stage { position: relative; flex: 1; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  #pill {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    max-width: calc(100% - 20px); padding: 7px 16px; border-radius: 999px;
+    background: #0f172aee; border: 1px solid var(--cyan); color: var(--cyan);
+    font-size: 14px; font-weight: 700; text-align: center; pointer-events: none; z-index: 4;
+  }
+  #pill.heard { border-color: var(--amber); color: var(--amber); }
+  #pill.error { border-color: var(--red); color: #fecdd3; border-radius: 14px; width: max-content; pointer-events: auto; }
+
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #070b16b8; z-index: 3; padding: 10px; }
+  .card { text-align: center; max-width: 520px; }
+  .card h1 { font-size: clamp(26px, 5vw, 44px); letter-spacing: .08em; color: var(--cyan); text-shadow: 0 0 18px #22d3eeaa; }
+  .card p { margin: 8px 0 14px; color: var(--dim); font-size: 15px; line-height: 1.4; }
+  .card .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .card button { min-height: 56px; min-width: 150px; font-size: 18px; }
+
+  #bottom { min-height: 0; padding: 10px 12px 12px; background: var(--panel); border-top: 2px solid var(--cyan); box-shadow: 0 -6px 24px #22d3ee22; }
+  #touchPanel { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+  #mods { display: flex; justify-content: center; gap: 12px; flex: 0 1 84px; min-height: 52px; }
+  .mod { width: min(34%, 220px); height: 100%; font-size: 30px; border-width: 2px; border-color: #a78bfa; color: #ddd6fe; }
+  .mod.on { background: #a78bfa; color: #1e1b4b; border-color: #ede9fe; box-shadow: 0 0 20px #a78bfaaa; }
+  #notes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(4px, 1vw, 12px); flex: 1 1 auto; min-height: 64px; max-height: 240px; }
+  .note {
+    min-height: 64px; height: 100%; padding: 0; border-radius: 16px; font-size: clamp(28px, 5vw, 52px); font-weight: 800;
+    border: 3px solid var(--cyan); background: linear-gradient(#17324a, #0b1a2e); color: #fff;
+    box-shadow: 0 6px 0 #0e7490, 0 0 16px #22d3ee44; transition: transform .05s;
+  }
+  .note.press { transform: translateY(5px); box-shadow: 0 1px 0 #0e7490; background: var(--cyan); color: #04121a; }
+  .note.good { border-color: var(--green); background: #14532d; }
+  .note.bad { border-color: var(--red); background: #4c0519; }
+
+  #micPanel { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+  #bigNote { font-size: clamp(48px, 11vh, 104px); font-weight: 800; line-height: 1; color: var(--amber); text-shadow: 0 0 24px #fbbf2466; min-height: 1em; }
+  #meter { position: relative; width: min(100%, 460px); height: 14px; background: #020617; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  #level { position: absolute; inset: 0; background: linear-gradient(90deg, var(--cyan), var(--green)); transform-origin: left; transform: scaleX(0); }
+  #gate { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--amber); }
+  .slider { display: flex; align-items: center; gap: 12px; width: min(100%, 460px); font-size: 14px; font-weight: 700; }
+  input[type=range] { flex: 1; height: 44px; accent-color: var(--cyan); background: transparent; }
+  #micHint { font-size: 13px; color: var(--dim); }
+
+  #settings { position: fixed; z-index: 10; }
+  .sheet { width: min(560px, 100%); max-height: 94dvh; overflow-y: auto; touch-action: pan-y; background: var(--panel); border: 1px solid var(--cyan); border-radius: 18px; padding: 18px; }
+  .sheet h2 { font-size: 20px; margin-bottom: 4px; }
+  .sheet h3 { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 14px 0 6px; }
+  .seg { display: flex; gap: 8px; }
+  .seg button { flex: 1; min-height: 52px; }
+  .help { font-size: 13px; color: var(--dim); margin-top: 6px; line-height: 1.4; }
+  .sheet .done { width: 100%; margin-top: 18px; min-height: 52px; }
+
+  #flash { position: fixed; inset: 0; pointer-events: none; background: #f43f5e; opacity: 0; z-index: 9; }
+  #flash.go { animation: flash .45s ease-out; }
+  @keyframes flash { 0% { opacity: .5; } 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #flash.go { animation-duration: .2s; filter: opacity(.5); } }
+
+  @media (max-width: 900px) {
+    header { padding: 6px 8px; gap: 6px; }
+    header button { font-size: 14px; padding: 0 10px; }
+    #stats { gap: 14px; }
+  }
+  @media (max-height: 520px) {
+    header { padding: 3px 8px; }
+    header button { min-height: 36px; }
+    #bottom { padding: 6px 8px; }
+    #mods { min-height: 38px; flex-basis: 40px; }
+    #notes, .note { min-height: 64px; }
+    #bigNote { font-size: 40px; }
+    #micHint { display: none; }
+    #micPanel { gap: 4px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="top">
+    <header>
+      <div class="group" id="stats">
+        <div class="stat"><small>Score</small><b id="score">0</b></div>
+        <div class="stat"><small>Combo</small><b id="combo">0</b></div>
+        <div class="stat"><small>Level</small><b id="levelNum">1</b></div>
+        <div class="stat"><small>Lives</small><b id="lives" aria-live="polite">♥♥♥</b></div>
+        <div class="stat"><small>High</small><b id="high">0</b></div>
+      </div>
+      <div class="group">
+        <button id="micBtn" aria-pressed="false">🎹 Live Piano (Mic)</button>
+        <button id="muteBtn" aria-pressed="false">🔊 SFX</button>
+        <button id="setBtn" aria-label="Settings">⚙︎</button>
+        <button id="playBtn" class="primary">Start</button>
+        <button id="restartBtn" aria-label="Restart">↻</button>
+      </div>
+    </header>
+    <div id="stage">
+      <canvas id="cv" aria-label="Musical staff"></canvas>
+      <div id="pill" role="status" hidden></div>
+      <div id="overlay" class="overlay">
+        <div class="card">
+          <h1 id="ovTitle">STAFF BLASTER</h1>
+          <p id="ovText"></p>
+          <div class="row">
+            <button id="ovMain" class="primary">Start Game</button>
+            <button id="ovMic">Enable Mic</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="bottom">
+    <div id="touchPanel">
+      <div id="mods" hidden>
+        <button class="mod" data-acc="-1" aria-pressed="false" aria-label="Flat">♭</button>
+        <button class="mod" data-acc="1" aria-pressed="false" aria-label="Sharp">♯</button>
+      </div>
+      <div id="notes"></div>
+    </div>
+    <div id="micPanel" hidden>
+      <div id="bigNote">–</div>
+      <div id="meter" aria-hidden="true"><div id="level"></div><div id="gate"></div></div>
+      <label class="slider">Sensitivity <input id="sens" type="range" min="1" max="100" step="1"><span id="sensVal"></span></label>
+      <div id="micHint">Play one note at a time. The level bar must pass the amber mark to register.</div>
+    </div>
+  </section>
+</div>
+
+<div id="settings" class="overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="Settings">
+    <h2>Settings</h2>
+    <h3>Clef</h3>
+    <div class="seg" data-key="clef">
+      <button data-val="treble">Treble</button><button data-val="bass">Bass</button><button data-val="grand">Grand Staff</button>
+    </div>
+    <h3>Difficulty / Range</h3>
+    <div class="seg" data-key="difficulty">
+      <button data-val="beginner">Beginner</button><button data-val="standard">Standard</button><button data-val="advanced">Advanced</button>
+    </div>
+    <div class="help" id="rangeHelp"></div>
+    <h3>Octave Rule (Mic Mode)</h3>
+    <div class="seg" data-key="octave">
+      <button data-val="any">Any Octave</button><button data-val="exact">Exact Octave</button>
+    </div>
+    <div class="help">Changing clef or difficulty starts a new game. Keyboard: A–G to fire, ↑ or # for sharp, ↓ or − for flat, Space to pause.</div>
+    <button class="primary done" id="doneBtn">Done</button>
+  </div>
+</div>
+<div id="flash" aria-hidden="true"></div>
+
+<script id="core">
+/* ---------- Pure logic: pitch names, ranges, YIN, note-event tracking ---------- */
+const Core = (() => {
+  const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+  const SEMIS = [0, 2, 4, 5, 7, 9, 11];
+  const SHARP_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+
+  // "step" counts diatonic positions: C4 = 4*7 = 28
+  const step = name => Number(name.slice(1)) * 7 + LETTERS.indexOf(name[0]);
+  const midiOf = (s, acc) => (Math.floor(s / 7) + 1) * 12 + SEMIS[s % 7] + acc;
+  const midiName = m => SHARP_NAMES[m % 12] + (Math.floor(m / 12) - 1);
+  const noteName = n => LETTERS[n.step % 7] + (n.acc === 1 ? '♯' : n.acc === -1 ? '♭' : '') + Math.floor(n.step / 7);
+
+  const RANGES = {
+    treble: { beginner: [['treble', 'C4', 'G4']], standard: [['treble', 'C4', 'A5']], advanced: [['treble', 'A3', 'C6']] },
+    bass:   { beginner: [['bass', 'C3', 'G3']],   standard: [['bass', 'E2', 'C4']],   advanced: [['bass', 'C2', 'E4']] },
+    grand:  {
+      beginner: [['treble', 'C4', 'G4'], ['bass', 'C3', 'G3']],
+      standard: [['treble', 'C4', 'A5'], ['bass', 'E2', 'C4']],
+      advanced: [['treble', 'C4', 'C6'], ['bass', 'C2', 'C4']]
+    }
+  };
+
+  function pool(clef, difficulty) {
+    const out = [];
+    for (const [staff, lo, hi] of RANGES[clef][difficulty])
+      for (let s = step(lo); s <= step(hi); s++) out.push({ staff, step: s });
+    return out;
+  }
+
+  function randomNote(clef, difficulty, prevMidi, rand = Math.random) {
+    const choices = pool(clef, difficulty);
+    let n;
+    for (let tries = 0; tries < 12; tries++) {
+      const c = choices[Math.floor(rand() * choices.length)];
+      let acc = 0;
+      if (difficulty === 'advanced' && rand() < 0.4) {
+        const letter = c.step % 7;
+        const options = [];
+        if (letter !== 2 && letter !== 6) options.push(1);   // no E♯ / B♯
+        if (letter !== 0 && letter !== 3) options.push(-1);  // no C♭ / F♭
+        acc = options[Math.floor(rand() * options.length)];
+        // keep the lowest note inside the microphone's range
+        if (midiOf(c.step, acc) < 36) acc = 0;
+      }
+      n = { staff: c.staff, step: c.step, acc, midi: midiOf(c.step, acc) };
+      if (n.midi !== prevMidi) break;
+    }
+    return n;
+  }
+
+  const MIN_FREQ = 63, MAX_FREQ = 2100; // small margin around 65–2000 Hz for tuning drift
+  const WINDOW = 2048;
+  let yinBuf = new Float32Array(1024);
+
+  /* YIN: difference function -> cumulative mean normalisation -> absolute threshold -> parabolic refinement */
+  function detectPitch(buf, sampleRate, threshold = 0.12) {
+    const tauMin = Math.max(2, Math.floor(sampleRate / MAX_FREQ));
+    const tauMax = Math.ceil(sampleRate / MIN_FREQ);
+    const W = Math.min(WINDOW, buf.length - tauMax - 1);
+    if (W < tauMax) return null;
+    const start = buf.length - W - tauMax - 1; // analyse the newest samples
+    if (yinBuf.length < tauMax + 2) yinBuf = new Float32Array(tauMax + 2);
+    const d = yinBuf;
+    d[0] = 1;
+    let sum = 0, found = -1, bestTau = -1, best = Infinity;
+    for (let tau = 1; tau <= tauMax; tau++) {
+      let acc = 0;
+      for (let i = start, end = start + W; i < end; i++) {
+        const diff = buf[i] - buf[i + tau];
+        acc += diff * diff;
+      }
+      sum += acc;
+      d[tau] = sum > 0 ? acc * tau / sum : 1;
+      if (tau >= tauMin) {
+        if (d[tau] < best) { best = d[tau]; bestTau = tau; }
+        if (found < 0) { if (d[tau] < threshold) found = tau; }
+        else if (d[tau] < d[found]) found = tau;
+        else break; // passed the bottom of the first good dip
+      }
+    }
+    const tau = found > 0 ? found : bestTau;
+    if (tau < 0 || (found < 0 && best > 0.25)) return null;
+    let refined = tau;
+    if (tau > 1 && tau < tauMax) {
+      const a = d[tau - 1], b = d[tau], c = d[tau + 1], den = a - 2 * b + c;
+      if (den !== 0) refined = tau + (a - c) / (2 * den);
+      if (Math.abs(refined - tau) > 1) refined = tau;
+    }
+    const freq = sampleRate / refined;
+    if (freq < MIN_FREQ || freq > MAX_FREQ) return null;
+    return { freq, clarity: 1 - d[tau] };
+  }
+
+  const rms = (buf, len = 1024) => {
+    let s = 0;
+    for (let i = Math.max(0, buf.length - len); i < buf.length; i++) s += buf[i] * buf[i];
+    return Math.sqrt(s / Math.min(len, buf.length));
+  };
+
+  // slider 1..100 -> RMS gate 0.05 (strict, close mic) .. 0.0015 (distant piano)
+  const gateFor = sens => 0.05 * Math.pow(0.03, (sens - 1) / 99);
+
+  /* Turns a stream of per-frame pitch readings into one event per played note.
+     A note fires after STABLE ms on the same pitch. It cannot fire again until
+     silence, a different pitch class, or a fresh attack (volume jump). */
+  class NoteTracker {
+    constructor() { this.reset(); }
+    reset() {
+      this.cand = null; this.since = 0; this.frames = 0; this.held = null;
+      this.quietSince = null; this.floor = Infinity; this.firedAt = -1e9;
+    }
+    update(t, level, pitch, gate) {
+      // re-attack of the same key: volume climbs well above its decay floor
+      if (this.held !== null && t - this.firedAt > 150 && level > gate && level > this.floor * 1.7) {
+        this.held = null; this.cand = null; this.floor = level;
+      }
+      if (t - this.firedAt > 100) this.floor = Math.min(this.floor, level);
+
+      let midi = null;
+      if (level >= gate && pitch && pitch.clarity >= 0.82) {
+        const exact = 69 + 12 * Math.log2(pitch.freq / 440);
+        if (Math.abs(exact - Math.round(exact)) <= 0.45) midi = Math.round(exact);
+      }
+      if (level < gate * 0.7) {
+        if (this.quietSince === null) this.quietSince = t;
+        else if (t - this.quietSince > 80) this.held = null;
+      } else this.quietSince = null;
+
+      if (midi === null) { this.cand = null; return null; }
+      if (midi !== this.cand) { this.cand = midi; this.since = t; this.frames = 1; return null; }
+      this.frames++;
+      if (t - this.since < 60 || this.frames < 3) return null;
+      // octave flicker on a decaying string is the same note, so compare pitch class
+      if (this.held !== null && this.held % 12 === midi % 12) return null;
+      this.held = midi; this.firedAt = t; this.floor = level;
+      return midi;
+    }
+  }
+
+  return { LETTERS, step, midiOf, midiName, noteName, pool, randomNote, detectPitch, rms, gateFor, NoteTracker };
+})();
+</script>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('staffBlaster.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('staffBlaster.' + k, JSON.stringify(v)); } catch {} }
+};
+const pick = (v, allowed) => allowed.includes(v) ? v : allowed[0];
+const settings = {
+  clef: pick(store.get('clef'), ['treble', 'bass', 'grand']),
+  difficulty: pick(store.get('difficulty'), ['beginner', 'standard', 'advanced']),
+  octave: pick(store.get('octave'), ['any', 'exact'])
+};
+let high = Number(store.get('high', 0)) || 0;
+let userMuted = store.get('muted', false) === true;
+let muted = userMuted;
+let sens = Math.min(100, Math.max(1, Number(store.get('sens', 60)) || 60));
+
+const G = { state: 'idle', score: 0, combo: 0, lives: 3, hits: 0, level: 1, notes: [], beams: [], parts: [], pops: [], wait: 0, prev: null };
+
+/* ================= Audio ================= */
+let ac = null;
+function unlockAudio() { // must be called synchronously from a tap or key press
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  if (!ac || ac.state === 'closed') {
+    try { if (navigator.audioSession && navigator.audioSession.type === 'auto') navigator.audioSession.type = 'playback'; } catch {}
+    ac = new AC();
+    const b = ac.createBufferSource(); b.buffer = ac.createBuffer(1, 1, 22050); b.connect(ac.destination); b.start(0);
+  }
+  if (ac.state !== 'running') ac.resume().catch(() => {});
+  return ac;
+}
+function setSession(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} }
+['touchend', 'pointerup', 'keydown'].forEach(e => document.addEventListener(e, () => {
+  if (ac && ac.state !== 'running') ac.resume().catch(() => {});
+}, { passive: true }));
+
+function tone(freq, { type = 'sine', gain = .2, dur = .5, delay = 0, to = null } = {}) {
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + .008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + .05);
+}
+function sfx(kind, midi) {
+  if (muted || !ac) return;
+  if (kind === 'hit') {
+    const f = 440 * Math.pow(2, (midi - 69) / 12);
+    tone(f, { gain: .22, dur: .7 }); tone(f * 2, { gain: .08, dur: .45 }); tone(f * 3.01, { gain: .04, dur: .25 });
+    tone(1800, { type: 'square', gain: .03, dur: .12, to: 300 });
+  } else {
+    // in mic mode ignore the microphone briefly so the buzzer is not "heard"
+    mic.deafUntil = performance.now() + 350;
+    if (kind === 'wrong') tone(150, { type: 'square', gain: .07, dur: .14 });
+    else if (kind === 'miss') tone(220, { type: 'sawtooth', gain: .18, dur: .35, to: 55 });
+    else [330, 262, 196, 131].forEach((f, i) => tone(f, { type: 'triangle', gain: .2, dur: .35, delay: i * .18 }));
+  }
+}
+
+/* ================= Microphone ================= */
+const mic = { on: false, pending: false, stream: null, source: null, analyser: null, buf: null, token: 0, deafUntil: 0, error: '', heard: '', heardAt: 0, tracker: new Core.NoteTracker() };
+
+function micErrorText(err) {
+  switch (err && err.name) {
+    case 'NotAllowedError': case 'SecurityError':
+      return 'Microphone blocked. In Safari tap the address-bar menu (aA) → Website Settings → Microphone → Allow, and check Settings → Apps → Safari → Microphone. Then tap the Mic button again.';
+    case 'NotFoundError': return 'No microphone was found on this device.';
+    case 'NotReadableError': case 'AbortError': return 'The microphone is busy. Close other apps that are using it, then try again.';
+    default: return 'Could not start the microphone' + (err && err.message ? ': ' + err.message : '.');
+  }
+}
+
+async function enableMic() {
+  if (mic.on || mic.pending) return;
+  setSession('play-and-record');
+  const ctx = unlockAudio();
+  mic.error = '';
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return micFail('Mic Mode requires HTTPS. Open this page from an https:// address (or localhost), not a file or plain http:// link.');
+  }
+  if (!ctx) return micFail('This browser does not support Web Audio.');
+  const token = ++mic.token;
+  mic.pending = true; renderMic();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    if (token !== mic.token) { stream.getTracks().forEach(t => t.stop()); return; }
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    mic.stream = stream;
+    mic.source = ctx.createMediaStreamSource(stream);
+    mic.analyser = ctx.createAnalyser();
+    mic.analyser.fftSize = 4096; mic.analyser.smoothingTimeConstant = 0;
+    mic.source.connect(mic.analyser); // never routed to the speakers
+    mic.buf = new Float32Array(mic.analyser.fftSize);
+    mic.tracker.reset();
+    mic.on = true; mic.pending = false;
+    muted = true; // quiet by default so the speaker doesn't feed the mic; the SFX button turns it back on
+    stream.getAudioTracks()[0].addEventListener('ended', () => { if (mic.stream === stream) micFail('The microphone was disconnected. Tap the Mic button to reconnect.'); });
+    renderMic();
+  } catch (err) {
+    if (token === mic.token) micFail(micErrorText(err));
+  }
+}
+function releaseMic() {
+  mic.token++;
+  if (mic.stream) mic.stream.getTracks().forEach(t => t.stop());
+  if (mic.source) mic.source.disconnect();
+  mic.stream = mic.source = mic.analyser = null;
+  mic.on = mic.pending = false; mic.heard = '';
+  muted = userMuted;
+  setSession('playback');
+}
+function disableMic() { releaseMic(); mic.error = ''; renderMic(); }
+function micFail(msg) { releaseMic(); mic.error = msg; if (G.state === 'playing') pause(); renderMic(); }
+
+function renderMic() {
+  const active = mic.on || mic.pending;
+  $('micBtn').classList.toggle('on', active);
+  $('micBtn').setAttribute('aria-pressed', active);
+  $('touchPanel').hidden = mic.on;
+  $('micPanel').hidden = !mic.on;
+  const pill = $('pill');
+  pill.hidden = !(active || mic.error);
+  pill.className = mic.error ? 'error' : '';
+  pill.textContent = mic.error ? mic.error + ' (Tap to dismiss.)' : (mic.pending ? 'Mic: Waiting for permission…' : 'Mic: Listening…');
+  $('ovMic').textContent = mic.on ? 'Mic On ✓' : mic.pending ? 'Waiting…' : 'Enable Mic';
+  $('ovMic').disabled = active;
+  $('bigNote').textContent = '–';
+  renderMute(); layout();
+}
+
+let lastPillText = '';
+function listen(now) {
+  if (!mic.on) return;
+  mic.analyser.getFloatTimeDomainData(mic.buf);
+  const level = Core.rms(mic.buf), gate = Core.gateFor(sens);
+  const pitch = level >= gate * 0.7 ? Core.detectPitch(mic.buf, ac.sampleRate) : null;
+  $('level').style.transform = `scaleX(${meterPos(level)})`;
+  if (pitch && level >= gate && pitch.clarity >= .82) {
+    mic.heard = Core.midiName(Math.round(69 + 12 * Math.log2(pitch.freq / 440)));
+    mic.heardAt = now;
+  }
+  const fresh = mic.heard !== '' && now - mic.heardAt < 600;
+  const text = ac.state !== 'running' ? 'Mic: Paused by iPadOS. Tap anywhere to resume.'
+    : fresh ? `Mic: Listening… [Detected: ${mic.heard}]` : 'Mic: Listening…';
+  if (text !== lastPillText || $('pill').textContent !== text) {
+    lastPillText = text;
+    $('pill').textContent = text;
+    $('pill').className = fresh ? 'heard' : '';
+    $('bigNote').textContent = fresh ? mic.heard : '–';
+  }
+  if (now < mic.deafUntil) return;
+  const midi = mic.tracker.update(now, level, pitch, gate);
+  if (midi !== null && G.state === 'playing') {
+    fire(n => settings.octave === 'exact' ? n.midi === midi : n.midi % 12 === midi % 12);
+  }
+}
+const meterPos = level => Math.min(1, Math.max(0, (Math.log10(level + 1e-6) + 3.2) / 2.7));
+function renderSens() {
+  $('sens').value = sens; $('sensVal').textContent = sens;
+  $('gate').style.left = `calc(${meterPos(Core.gateFor(sens)) * 100}% - 1px)`;
+}
+
+/* ================= Game ================= */
+const travelTime = () => Math.max(3.2, 10 * Math.pow(0.9, G.level - 1)); // seconds to cross the staff
+const spacing = () => Math.max(0.24, 0.36 - (G.level - 1) * 0.012);
+
+function newGame() {
+  Object.assign(G, { score: 0, combo: 0, lives: 3, hits: 0, level: 1, notes: [], beams: [], parts: [], pops: [], wait: .4, prev: null });
+  setAcc(0); renderHud();
+}
+function start() { unlockAudio(); newGame(); G.state = 'playing'; mic.tracker.reset(); renderState(); }
+function pause() { if (G.state === 'playing') { G.state = 'paused'; renderState(); } }
+function resume() { unlockAudio(); if (G.state === 'paused') { G.state = 'playing'; renderState(); } }
+function toIdle() { newGame(); G.state = 'idle'; renderState(); }
+function playPause() { G.state === 'playing' ? pause() : G.state === 'paused' ? resume() : start(); }
+
+function fire(matches) {
+  let target = null;
+  for (const n of G.notes) if (matches(n) && (!target || n.p > target.p)) target = n;
+  if (!target) return false;
+  G.notes.splice(G.notes.indexOf(target), 1);
+  G.combo++; G.hits++;
+  const points = 100 + Math.min(G.combo - 1, 20) * 10;
+  G.score += points;
+  G.level = 1 + Math.floor(G.score / 1000);
+  if (G.score > high) { high = G.score; store.set('high', high); }
+  const x = noteX(target), y = noteY(target);
+  G.beams.push({ x, y, staff: target.staff, t: 0 });
+  for (let i = 0; i < 34; i++) {
+    const a = Math.random() * Math.PI * 2, v = (60 + Math.random() * 280) * (view.S / 20);
+    G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: .35 + Math.random() * .45, t: 0, c: ['#fbbf24', '#fde68a', '#22d3ee', '#fff'][i % 4] });
+  }
+  G.pops.push({ x, y, t: 0, text: `${Core.noteName(target)}  +${points}` });
+  sfx('hit', target.midi);
+  renderHud();
+  return true;
+}
+
+function miss() {
+  G.lives--; G.combo = 0;
+  const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+  if (G.lives <= 0) { G.state = 'over'; G.notes = []; sfx('over'); renderState(); }
+  else sfx('miss');
+  renderHud();
+}
+
+function update(dt) {
+  if (G.state !== 'playing') return;
+  const speed = 1 / travelTime();
+  for (const n of G.notes) n.p += speed * dt;
+  const missed = G.notes.filter(n => n.p >= 1);
+  for (const n of missed) {
+    if (G.state !== 'playing') break;
+    G.notes.splice(G.notes.indexOf(n), 1);
+    G.pops.push({ x: view.hitX + view.S * 2, y: noteY(n), t: 0, text: 'MISS  ' + Core.noteName(n), bad: true });
+    miss();
+  }
+  if (G.state !== 'playing') return;
+  G.wait -= dt;
+  const last = G.notes[G.notes.length - 1];
+  if (G.wait <= 0 && (!last || last.p >= spacing())) {
+    const n = Core.randomNote(settings.clef, settings.difficulty, G.prev);
+    G.prev = n.midi; n.p = 0; G.notes.push(n);
+  }
+}
+
+/* ================= Drawing ================= */
+const cv = $('cv'), ctx = cv.getContext('2d');
+const view = { w: 0, h: 0, dpr: 1, S: 20, left: 0, clefX: 0, hitX: 0, spawnX: 0, bottom: {} };
+const BASE = { treble: Core.step('E4'), bass: Core.step('G2') }; // bottom line of each staff
+const staves = () => settings.clef === 'grand' ? ['treble', 'bass'] : [settings.clef];
+
+function layout() {
+  const r = $('stage').getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  view.w = r.width; view.h = r.height; view.dpr = dpr;
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  const grand = settings.clef === 'grand';
+  const units = grand ? 19.8 : 11.5; // staff spaces needed, including ledger notes and stems
+  const top = $('pill').hidden ? 0 : 42; // keep high notes clear of the mic pill
+  const S = view.S = Math.max(6, Math.min((r.height - top) / units, r.width / 26, 36));
+  view.left = Math.max(14, S * 1.2);
+  view.clefX = view.left + S * (grand ? 2.2 : 2);
+  view.hitX = view.left + S * (settings.difficulty === 'advanced' ? 6 : 5.2);
+  view.spawnX = r.width - S * 1.6;
+  const mid = top + (r.height - top) / 2;
+  view.bottom = grand ? { treble: mid - 2 * S, bass: mid + 6 * S } : { [settings.clef]: mid + 2 * S };
+}
+const noteX = n => view.spawnX + (view.hitX - view.spawnX) * n.p;
+const noteY = n => view.bottom[n.staff] - (n.step - BASE[n.staff]) * view.S / 2;
+
+/* Clefs are original vector outlines: a centre line [x, y, width] in staff spaces, smoothed and swept.
+   Origin is the line the clef names (G for treble, F for bass). */
+const CLEFS = {
+  treble: {
+    path: [[-.28,.28,.12],[-.45,-.12,.14],[-.22,-.55,.18],[.25,-.72,.24],[.82,-.48,.34],[1.08,.08,.44],[.88,.68,.36],[.3,1.02,.22],[-.42,.98,.2],[-1.02,.55,.28],[-1.25,-.15,.38],[-1.02,-.95,.32],[-.45,-1.6,.24],[.2,-2.22,.24],[.66,-2.92,.3],[.78,-3.62,.34],[.58,-4.22,.2],[.22,-4.12,.12],[-.08,-3.52,.13],[-.1,-2.75,.15],[.1,-1.7,.17],[.34,-.5,.18],[.56,.62,.18],[.7,1.5,.17],[.55,2.18,.15],[.08,2.5,.14],[-.42,2.38,.15],[-.6,2.02,.18]],
+    dots: [[-.3,2.0,.38]]
+  },
+  bass: {
+    path: [[-.75,.02,.2],[-.82,-.45,.12],[-.45,-.88,.14],[.15,-1.02,.2],[.75,-.76,.34],[1.08,-.18,.52],[1.03,.52,.5],[.68,1.3,.38],[.08,1.95,.24],[-.65,2.45,.12],[-1.2,2.72,.05]],
+    dots: [[-.66,.04,.43],[1.7,-.5,.2],[1.7,.5,.2]]
+  }
+};
+function catmull(a, b, c, d, t) {
+  return .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+}
+function drawClef(kind, x, y) {
+  const S = view.S, c = CLEFS[kind], p = c.path;
+  ctx.fillStyle = '#e0fbff';
+  ctx.beginPath();
+  const dot = (px, py, r) => { ctx.moveTo(x + (px + r) * S, y + py * S); ctx.arc(x + px * S, y + py * S, r * S, 0, Math.PI * 2); };
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[Math.max(0, i - 1)], b = p[i], d = p[i + 1], e = p[Math.min(p.length - 1, i + 2)];
+    for (let k = 0; k <= 16; k++) {
+      const t = k / 16;
+      dot(catmull(a[0], b[0], d[0], e[0], t), catmull(a[1], b[1], d[1], e[1], t), (b[2] + (d[2] - b[2]) * t) / 2);
+    }
+  }
+  for (const d of c.dots) dot(...d);
+  ctx.fill('nonzero');
+}
+
+function line(x1, y1, x2, y2, w, color, glow = 0) {
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.shadowColor = color; ctx.shadowBlur = glow;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.shadowBlur = 0;
+}
+
+function drawStaff() {
+  const { S, left, w } = view, right = w - S * .5;
+  for (const s of staves()) {
+    const b = view.bottom[s];
+    for (let i = 0; i < 5; i++) line(left, b - i * S, right, b - i * S, Math.max(1.4, S * .08), '#22d3ee', 8);
+    drawClef(s, view.clefX, b - (s === 'treble' ? 1 : 3) * S);
+    // danger line
+    line(view.hitX, b - 4.6 * S, view.hitX, b + .6 * S, 2, '#fb718566', 6);
+  }
+  if (settings.clef === 'grand') {
+    const t = view.bottom.treble - 4 * S, b = view.bottom.bass, m = (t + b) / 2, x = left - S * .25;
+    line(left, t, left, b, Math.max(2, S * .12), '#22d3ee', 8);
+    ctx.fillStyle = '#e0fbff'; ctx.beginPath(); // brace
+    ctx.moveTo(x, t);
+    ctx.bezierCurveTo(x - S * 1.1, t + (m - t) * .35, x + S * .2, m - (m - t) * .3, x - S * .85, m);
+    ctx.bezierCurveTo(x + S * .2, m + (b - m) * .3, x - S * 1.1, b - (b - m) * .35, x, b);
+    ctx.bezierCurveTo(x - S * .6, b - (b - m) * .35, x + S * .55, m + (b - m) * .25, x - S * .85, m);
+    ctx.bezierCurveTo(x + S * .55, m - (m - t) * .25, x - S * .6, t + (m - t) * .35, x, t);
+    ctx.fill();
+  }
+}
+
+function drawAccidental(acc, x, y, color) {
+  const S = view.S;
+  if (acc === 1) {
+    for (const dx of [-.22, .22]) line(x + dx * S, y - S * 1.25 - dx * S * .3, x + dx * S, y + S * 1.25 - dx * S * .3, S * .12, color);
+    for (const dy of [-.42, .42]) line(x - S * .48, y + dy * S + S * .14, x + S * .48, y + dy * S - S * .14, S * .28, color);
+  } else {
+    line(x - S * .25, y - S * 1.75, x - S * .25, y + S * .5, S * .12, color);
+    ctx.strokeStyle = color; ctx.lineWidth = S * .2; ctx.beginPath();
+    ctx.moveTo(x - S * .25, y - S * .25);
+    ctx.bezierCurveTo(x + S * .25, y - S * .75, x + S * .7, y - S * .3, x + S * .25, y + S * .1);
+    ctx.lineTo(x - S * .25, y + S * .5); ctx.stroke();
+  }
+}
+
+function drawNote(n, front) {
+  const S = view.S, x = noteX(n), y = noteY(n), rel = n.step - BASE[n.staff], b = view.bottom[n.staff];
+  const danger = n.p > .72, color = danger || front ? '#fbbf24' : '#ffffff';
+  for (let r = -2; r >= rel; r -= 2) line(x - S * 1.05, b - r * S / 2, x + S * 1.05, b - r * S / 2, Math.max(2, S * .12), '#67e8f9', 6);
+  for (let r = 10; r <= rel; r += 2) line(x - S * 1.05, b - r * S / 2, x + S * 1.05, b - r * S / 2, Math.max(2, S * .12), '#67e8f9', 6);
+  const up = rel < 4, sx = up ? x + S * .6 : x - S * .6;
+  line(sx, y + (up ? -S * .15 : S * .15), sx, y + (up ? -3.3 : 3.3) * S, Math.max(1.6, S * .13), color);
+  ctx.fillStyle = color; ctx.shadowColor = danger ? '#fb7185' : color; ctx.shadowBlur = danger ? 22 : 12;
+  ctx.beginPath(); ctx.ellipse(x, y, S * .68, S * .49, -0.35, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+  if (n.acc) drawAccidental(n.acc, x - S * 1.5, y, color);
+}
+
+function drawEffects(dt) {
+  const frozen = G.state === 'paused', d = frozen ? 0 : dt;
+  ctx.lineCap = 'round';
+  G.beams = G.beams.filter(b => (b.t += d) < .22);
+  for (const b of G.beams) {
+    const a = 1 - b.t / .22;
+    const ox = view.clefX, oy = view.bottom[b.staff] - 2 * view.S;
+    ctx.globalAlpha = a;
+    line(ox, oy, b.x, b.y, view.S * .55 * a + 2, '#22d3ee', 26);
+    line(ox, oy, b.x, b.y, view.S * .16 * a + 1, '#ffffff', 10);
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ox, oy, view.S * .5 * a, 0, Math.PI * 2); ctx.fill();
+  }
+  G.parts = G.parts.filter(p => (p.t += d) < p.life);
+  for (const p of G.parts) {
+    p.x += p.vx * d; p.y += p.vy * d; p.vx *= .94; p.vy = p.vy * .94 + 220 * d;
+    ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.c;
+    const r = view.S * .17; ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+  }
+  G.pops = G.pops.filter(p => (p.t += d) < .9);
+  ctx.textAlign = 'center'; ctx.font = `800 ${Math.max(14, view.S * .9)}px -apple-system, system-ui, sans-serif`;
+  for (const p of G.pops) {
+    ctx.globalAlpha = 1 - p.t / .9; ctx.fillStyle = p.bad ? '#fb7185' : '#fde68a';
+    const half = ctx.measureText(p.text).width / 2 + 4;
+    ctx.fillText(p.text, Math.min(view.w - half, Math.max(half, p.x)), Math.max(view.S, p.y - view.S * 1.4 - p.t * 40));
+  }
+  ctx.globalAlpha = 1;
+}
+
+function draw(dt) {
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  ctx.clearRect(0, 0, view.w, view.h);
+  ctx.lineCap = 'butt';
+  drawStaff();
+  ctx.lineCap = 'round';
+  for (let i = G.notes.length - 1; i >= 0; i--) drawNote(G.notes[i], i === 0);
+  drawEffects(dt);
+}
+
+let lastT = 0;
+function frame(t) {
+  const dt = Math.min(.05, Math.max(0, (t - lastT) / 1000)); lastT = t;
+  listen(performance.now());
+  update(dt);
+  draw(dt);
+  requestAnimationFrame(frame);
+}
+
+/* ================= UI ================= */
+function renderHud() {
+  $('score').textContent = G.score; $('combo').textContent = G.combo; $('levelNum').textContent = G.level;
+  $('high').textContent = high;
+  $('lives').textContent = '♥'.repeat(Math.max(0, G.lives)) + '♡'.repeat(3 - Math.max(0, G.lives));
+}
+function renderState() {
+  const s = G.state;
+  $('playBtn').textContent = s === 'playing' ? 'Pause' : s === 'paused' ? 'Resume' : 'Start';
+  $('restartBtn').disabled = s === 'idle';
+  $('overlay').hidden = s === 'playing';
+  $('ovTitle').textContent = s === 'paused' ? 'PAUSED' : s === 'over' ? 'GAME OVER' : 'STAFF BLASTER';
+  $('ovText').textContent = s === 'paused' ? 'Take a breath.'
+    : s === 'over' ? `Score ${G.score} · High score ${high}`
+    : 'Name each note before it reaches the clef. Tap the buttons, or play a real piano.';
+  $('ovMain').textContent = s === 'paused' ? 'Resume' : s === 'over' ? 'Play Again' : 'Start Game';
+}
+function renderMute() {
+  $('muteBtn').textContent = muted ? '🔇 SFX Off' : '🔊 SFX On';
+  $('muteBtn').setAttribute('aria-pressed', muted);
+}
+function renderSettings() {
+  document.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => {
+    const on = settings[seg.dataset.key] === b.dataset.val;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  }));
+  $('rangeHelp').textContent = rangeText(settings.clef, settings.difficulty);
+  $('mods').hidden = settings.difficulty !== 'advanced';
+}
+function rangeText(clef, diff) {
+  const parts = (clef === 'grand' ? ['treble', 'bass'] : [clef]).map(c => {
+    const p = Core.pool(clef, diff).filter(n => n.staff === c);
+    const nm = n => Core.noteName({ step: n.step, acc: 0 });
+    return `${c === 'treble' ? 'Treble' : 'Bass'} ${nm(p[0])}–${nm(p[p.length - 1])}`;
+  });
+  return parts.join(' · ') + (diff === 'advanced' ? ' · with sharps and flats' : '');
+}
+
+/* Touch input */
+let acc = 0;
+function setAcc(v) {
+  acc = v;
+  document.querySelectorAll('.mod').forEach(b => {
+    const on = Number(b.dataset.acc) === v;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  });
+}
+const noteButtons = {};
+function flashButton(letter, cls) {
+  const b = noteButtons[letter];
+  b.classList.remove('good', 'bad'); b.classList.add(cls);
+  clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('good', 'bad'), 220);
+}
+function pressLetter(letter) {
+  if (G.state !== 'playing') return;
+  const idx = Core.LETTERS.indexOf(letter), a = settings.difficulty === 'advanced' ? acc : 0;
+  // buttons check the written name (C♯ and D♭ are different answers)
+  const ok = fire(n => n.step % 7 === idx && n.acc === a);
+  flashButton(letter, ok ? 'good' : 'bad');
+  if (!ok) { G.combo = 0; sfx('wrong'); renderHud(); }
+  setAcc(0);
+}
+// fire on pointerdown for zero latency; "click" with detail 0 covers keyboard/assistive activation
+function onPress(el, fn) {
+  el.addEventListener('pointerdown', e => { if (e.button > 0) return; e.preventDefault(); el.classList.add('press'); fn(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => el.addEventListener(t, () => el.classList.remove('press')));
+  el.addEventListener('click', e => { if (e.detail === 0) fn(); });
+}
+for (const L of Core.LETTERS) {
+  const b = document.createElement('button');
+  b.className = 'note'; b.textContent = L; b.dataset.note = L;
+  onPress(b, () => { unlockAudio(); pressLetter(L); });
+  $('notes').appendChild(b); noteButtons[L] = b;
+}
+document.querySelectorAll('.mod').forEach(b => onPress(b, () => { const v = Number(b.dataset.acc); setAcc(acc === v ? 0 : v); }));
+
+/* Hardware keyboard */
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!$('settings').hidden) { if (e.key === 'Escape') closeSettings(); return; }
+  if (e.target.tagName === 'INPUT') return;
+  const k = e.key.toUpperCase();
+  if (Core.LETTERS.includes(k) && k.length === 1) { e.preventDefault(); if (!e.repeat) { unlockAudio(); pressLetter(k); } return; }
+  if (settings.difficulty === 'advanced') {
+    const v = ['ArrowUp', '#', '+', '='].includes(e.key) ? 1 : ['ArrowDown', '-', '_'].includes(e.key) ? -1 : 0;
+    if (v) { e.preventDefault(); setAcc(acc === v ? 0 : v); return; }
+  }
+  if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); if (!e.repeat) playPause(); }
+});
+
+/* Controls */
+const tap = (id, fn) => $(id).addEventListener('click', e => { fn(); e.currentTarget.blur(); });
+tap('playBtn', playPause);
+$('pill').addEventListener('click', () => { if (mic.error) { mic.error = ''; renderMic(); } });
+tap('ovMain', () => G.state === 'paused' ? resume() : start());
+tap('restartBtn', start);
+tap('micBtn', () => (mic.on || mic.pending) ? disableMic() : enableMic());
+tap('ovMic', enableMic);
+tap('muteBtn', () => {
+  unlockAudio(); muted = !muted;
+  if (!mic.on) { userMuted = muted; store.set('muted', muted); }
+  renderMute();
+});
+tap('setBtn', () => { pause(); renderSettings(); $('settings').hidden = false; });
+function closeSettings() { $('settings').hidden = true; }
+tap('doneBtn', closeSettings);
+$('settings').addEventListener('click', e => { if (e.target === $('settings')) closeSettings(); });
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+  const key = b.parentElement.dataset.key;
+  if (settings[key] === b.dataset.val) return;
+  settings[key] = b.dataset.val; store.set(key, b.dataset.val);
+  renderSettings();
+  if (key !== 'octave') { toIdle(); layout(); }
+}));
+$('sens').addEventListener('input', e => { sens = Number(e.target.value); store.set('sens', sens); renderSens(); });
+
+/* iPad niceties */
+['gesturestart', 'dblclick'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (!e.target.closest('.sheet, input')) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+new ResizeObserver(layout).observe($('stage'));
+
+renderSettings(); renderSens(); renderHud(); renderState(); renderMic(); layout();
+requestAnimationFrame(frame);
+
+// small hook for testing from the console
+window.__staffBlaster = { G, settings, mic, step: (dt = .016) => { listen(performance.now()); update(dt); draw(dt); } };
+})();
+</script>
+</body>
+</html>
