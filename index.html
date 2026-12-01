@@ -82,6 +82,17 @@
   .note.good { border-color: var(--green); background: #14532d; }
   .note.bad { border-color: var(--red); background: #4c0519; }
 
+  #inputToggle { display: flex; justify-content: center; flex: 0 0 auto; gap: 8px; }
+  #inputToggle button { min-width: 130px; }
+  #piano { flex: 1 1 auto; display: flex; flex-direction: column; gap: 10px; min-height: 96px; max-height: 360px; }
+  .keyrow { position: relative; display: flex; flex: 1; min-height: 44px; }
+  .key { padding: 0; min-height: 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; border-radius: 0 0 8px 8px; }
+  .key.white { flex: 1; height: 100%; padding-bottom: 6px; background: linear-gradient(#e2e8f0, #fff); color: #0f172a; border: 1px solid #0e7490; border-right-width: 2px; font-size: clamp(11px, 2vw, 20px); font-weight: 800; }
+  .key.black { position: absolute; top: 0; height: 60%; z-index: 1; background: linear-gradient(#020617, #1e293b); border: 2px solid #22d3ee; border-top: 0; }
+  .key.press { background: var(--cyan); }
+  .key.good { background: var(--green); }
+  .key.bad { background: var(--red); }
+
   #micPanel { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
   #bigNote { font-size: clamp(48px, 11vh, 104px); font-weight: 800; line-height: 1; color: var(--amber); text-shadow: 0 0 24px #fbbf2466; min-height: 1em; }
   #meter { position: relative; width: min(100%, 460px); height: 14px; background: #020617; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -119,6 +130,8 @@
     #bigNote { font-size: 40px; }
     #micHint { display: none; }
     #micPanel { gap: 4px; }
+    #touchPanel { gap: 4px; }
+    #inputToggle button { min-height: 32px; }
   }
 </style>
 </head>
@@ -159,11 +172,16 @@
 
   <section id="bottom">
     <div id="touchPanel">
+      <div id="inputToggle" role="group" aria-label="Touch input style">
+        <button data-input="buttons">Buttons</button>
+        <button data-input="piano">Piano Keys</button>
+      </div>
       <div id="mods" hidden>
         <button class="mod" data-acc="-1" aria-pressed="false" aria-label="Flat">♭</button>
         <button class="mod" data-acc="1" aria-pressed="false" aria-label="Sharp">♯</button>
       </div>
       <div id="notes"></div>
+      <div id="piano" aria-label="Piano keyboard" hidden></div>
     </div>
     <div id="micPanel" hidden>
       <div id="bigNote">–</div>
@@ -186,7 +204,7 @@
       <button data-val="beginner">Beginner</button><button data-val="standard">Standard</button><button data-val="advanced">Advanced</button>
     </div>
     <div class="help" id="rangeHelp"></div>
-    <h3>Octave Rule (Mic Mode)</h3>
+    <h3>Octave Rule (Mic &amp; Piano Keys)</h3>
     <div class="seg" data-key="octave">
       <button data-val="any">Any Octave</button><button data-val="exact">Exact Octave</button>
     </div>
@@ -245,6 +263,24 @@ const Core = (() => {
       if (n.midi !== prevMidi) break;
     }
     return n;
+  }
+
+  /* Keys needed on screen: one row of white-key steps, or two (high over low) for wide grand-staff ranges */
+  function keyboardRows(clef, difficulty) {
+    const advanced = difficulty === 'advanced';
+    const span = notes => {
+      const steps = notes.map(n => n.step), low = Math.min(...steps), high = Math.max(...steps);
+      let from = low % 7 >= 3 ? low : low - low % 7;
+      let to = high % 7 === 0 ? high : high - high % 7 + 6;
+      if (advanced) { // leave room for a flat below and a sharp above
+        if (from === low && ![0, 3].includes(low % 7)) from = low - 1;
+        to = [2, 6].includes(high % 7) ? high : high + 1;
+      }
+      return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+    };
+    const notes = pool(clef, difficulty), all = span(notes);
+    if (clef !== 'grand' || all.length <= 17) return [all];
+    return ['treble', 'bass'].map(staff => span(notes.filter(n => n.staff === staff)));
   }
 
   const MIN_FREQ = 63, MAX_FREQ = 2100; // small margin around 65–2000 Hz for tuning drift
@@ -336,7 +372,7 @@ const Core = (() => {
     }
   }
 
-  return { LETTERS, step, midiOf, midiName, noteName, pool, randomNote, detectPitch, rms, gateFor, NoteTracker };
+  return { LETTERS, step, midiOf, midiName, noteName, pool, randomNote, keyboardRows, detectPitch, rms, gateFor, NoteTracker };
 })();
 </script>
 
@@ -352,7 +388,8 @@ const pick = (v, allowed) => allowed.includes(v) ? v : allowed[0];
 const settings = {
   clef: pick(store.get('clef'), ['treble', 'bass', 'grand']),
   difficulty: pick(store.get('difficulty'), ['beginner', 'standard', 'advanced']),
-  octave: pick(store.get('octave'), ['any', 'exact'])
+  octave: pick(store.get('octave'), ['any', 'exact']),
+  input: pick(store.get('input'), ['buttons', 'piano'])
 };
 let high = Number(store.get('high', 0)) || 0;
 let userMuted = store.get('muted', false) === true;
@@ -496,9 +533,7 @@ function listen(now) {
   }
   if (now < mic.deafUntil) return;
   const midi = mic.tracker.update(now, level, pitch, gate);
-  if (midi !== null && G.state === 'playing') {
-    fire(n => settings.octave === 'exact' ? n.midi === midi : n.midi % 12 === midi % 12);
-  }
+  if (midi !== null && G.state === 'playing') fire(samePitch(midi));
 }
 const meterPos = level => Math.min(1, Math.max(0, (Math.log10(level + 1e-6) + 3.2) / 2.7));
 function renderSens() {
@@ -519,6 +554,8 @@ function pause() { if (G.state === 'playing') { G.state = 'paused'; renderState(
 function resume() { unlockAudio(); if (G.state === 'paused') { G.state = 'playing'; renderState(); } }
 function toIdle() { newGame(); G.state = 'idle'; renderState(); }
 function playPause() { G.state === 'playing' ? pause() : G.state === 'paused' ? resume() : start(); }
+
+const samePitch = midi => n => settings.octave === 'exact' ? n.midi === midi : n.midi % 12 === midi % 12;
 
 function fire(matches) {
   let target = null;
@@ -741,7 +778,7 @@ function renderState() {
   $('ovTitle').textContent = s === 'paused' ? 'PAUSED' : s === 'over' ? 'GAME OVER' : 'STAFF BLASTER';
   $('ovText').textContent = s === 'paused' ? 'Take a breath.'
     : s === 'over' ? `Score ${G.score} · High score ${high}`
-    : 'Name each note before it reaches the clef. Tap the buttons, or play a real piano.';
+    : 'Name each note before it reaches the clef. Tap the buttons or piano keys, or play a real piano.';
   $('ovMain').textContent = s === 'paused' ? 'Resume' : s === 'over' ? 'Play Again' : 'Start Game';
 }
 function renderMute() {
@@ -754,7 +791,7 @@ function renderSettings() {
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
   }));
   $('rangeHelp').textContent = rangeText(settings.clef, settings.difficulty);
-  $('mods').hidden = settings.difficulty !== 'advanced';
+  renderInput();
 }
 function rangeText(clef, diff) {
   const parts = (clef === 'grand' ? ['treble', 'bass'] : [clef]).map(c => {
@@ -775,8 +812,7 @@ function setAcc(v) {
   });
 }
 const noteButtons = {};
-function flashButton(letter, cls) {
-  const b = noteButtons[letter];
+function flashButton(b, cls) {
   b.classList.remove('good', 'bad'); b.classList.add(cls);
   clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('good', 'bad'), 220);
 }
@@ -785,9 +821,17 @@ function pressLetter(letter) {
   const idx = Core.LETTERS.indexOf(letter), a = settings.difficulty === 'advanced' ? acc : 0;
   // buttons check the written name (C♯ and D♭ are different answers)
   const ok = fire(n => n.step % 7 === idx && n.acc === a);
-  flashButton(letter, ok ? 'good' : 'bad');
-  if (!ok) { G.combo = 0; sfx('wrong'); renderHud(); }
+  flashButton(noteButtons[letter], ok ? 'good' : 'bad');
+  if (!ok) wrong();
   setAcc(0);
+}
+function wrong() { G.combo = 0; sfx('wrong'); renderHud(); }
+// piano keys match by sound, like the mic: C♯ and D♭ are the same key
+function pressKey(midi, key) {
+  if (G.state !== 'playing') return;
+  const ok = fire(samePitch(midi));
+  flashButton(key, ok ? 'good' : 'bad');
+  if (!ok) wrong();
 }
 // fire on pointerdown for zero latency; "click" with detail 0 covers keyboard/assistive activation
 function onPress(el, fn) {
@@ -802,6 +846,48 @@ for (const L of Core.LETTERS) {
   $('notes').appendChild(b); noteButtons[L] = b;
 }
 document.querySelectorAll('.mod').forEach(b => onPress(b, () => { const v = Number(b.dataset.acc); setAcc(acc === v ? 0 : v); }));
+
+/* On-screen piano */
+function buildPiano() {
+  const piano = $('piano');
+  piano.textContent = '';
+  for (const steps of Core.keyboardRows(settings.clef, settings.difficulty)) {
+    const row = document.createElement('div'), width = 100 / steps.length;
+    row.className = 'keyrow';
+    const addKey = (midi, color, label) => {
+      const b = document.createElement('button');
+      b.className = 'key ' + color; b.dataset.midi = midi; b.textContent = label;
+      b.setAttribute('aria-label', Core.midiName(midi));
+      onPress(b, () => { unlockAudio(); pressKey(midi, b); });
+      row.appendChild(b);
+      return b;
+    };
+    steps.forEach((s, i) => {
+      const midi = Core.midiOf(s, 0);
+      addKey(midi, 'white', s % 7 === 0 ? 'C' + s / 7 : Core.LETTERS[s % 7]);
+      // black key to the right of C, D, F, G and A
+      if (i < steps.length - 1 && ![2, 6].includes(s % 7)) {
+        const black = addKey(midi + 1, 'black', '');
+        black.style.left = `${(i + 1 - .31) * width}%`; black.style.width = `${.62 * width}%`;
+      }
+    });
+    piano.appendChild(row);
+  }
+}
+function renderInput() {
+  const piano = settings.input === 'piano';
+  $('notes').hidden = piano;
+  $('piano').hidden = !piano;
+  $('mods').hidden = piano || settings.difficulty !== 'advanced';
+  document.querySelectorAll('#inputToggle button').forEach(b => {
+    const on = b.dataset.input === settings.input;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  });
+}
+document.querySelectorAll('#inputToggle button').forEach(b => b.addEventListener('click', () => {
+  settings.input = b.dataset.input; store.set('input', settings.input);
+  setAcc(0); renderInput(); b.blur();
+}));
 
 /* Hardware keyboard */
 document.addEventListener('keydown', e => {
@@ -839,7 +925,7 @@ document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click'
   if (settings[key] === b.dataset.val) return;
   settings[key] = b.dataset.val; store.set(key, b.dataset.val);
   renderSettings();
-  if (key !== 'octave') { toIdle(); layout(); }
+  if (key !== 'octave') { buildPiano(); toIdle(); layout(); }
 }));
 $('sens').addEventListener('input', e => { sens = Number(e.target.value); store.set('sens', sens); renderSens(); });
 
@@ -850,7 +936,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 new ResizeObserver(layout).observe($('stage'));
 
-renderSettings(); renderSens(); renderHud(); renderState(); renderMic(); layout();
+buildPiano(); renderSettings(); renderSens(); renderHud(); renderState(); renderMic(); layout();
 requestAnimationFrame(frame);
 
 // small hook for testing from the console
